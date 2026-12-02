@@ -259,12 +259,20 @@ function can_manage_store(): bool {
     return is_club_officer() || is_treasurer() || is_secretary();
 }
 
-// Who sees and edits the Saber Inscriptions section of admin/fundraiser.php
-// and downloads its PDF. Narrower than require_finance() (which also lets
-// plain members view the fundraiser page) since this is per-cadet order
-// data, not campaign totals.
+// Who can SEE the Saber Inscriptions section of admin/fundraiser.php and
+// download its PDFs: the whole board plus Admin/Tech. Narrower than
+// require_finance() (which also lets plain members view the fundraiser
+// page) since this is per-cadet order data, not campaign totals.
+function can_view_saber_inscriptions(): bool {
+    return is_board_role() || is_super_admin();
+}
+
+// Who can CHANGE it (open/close, deadline, reminders, edit entries, award,
+// opt-out). Narrowed 2026-12-02 from officer/secretary/treasurer to just
+// Treasurer + Admin/Tech, matching fundraiser.php's own $can_edit — the
+// rest of the board is read-only.
 function can_manage_saber_inscriptions(): bool {
-    return is_club_officer() || is_treasurer() || is_secretary();
+    return is_treasurer() || is_super_admin();
 }
 
 // Admin/Treasurer can edit any purchase; Member/Secretary can only edit

@@ -10,7 +10,7 @@
  */
 require_once __DIR__ . '/auth.php';
 require_login();
-if (!can_manage_saber_inscriptions()) {
+if (!can_view_saber_inscriptions()) {
     header('Location: index.php?denied=1');
     exit;
 }
@@ -63,6 +63,9 @@ foreach ($roster as $r) {
 $title = ($year !== '' ? "Class of {$year} " : '') . 'Saber Inscriptions';
 $pdf = build_saber_inscriptions_pdf($title, $rows, $missing, $layout, $opted_out);
 
-// So the officer list can flag entries edited after this printout.
-saber_save_setting($pdo, "fundraiser_{$campaign}_inscriptions_printed_at", 'Saber inscriptions last PDF', date('Y-m-d H:i:s'));
+// So the officer list can flag entries edited after this printout. Only
+// stamped for the Treasurer/Admin (who actually send in the order) — a
+// read-only board member viewing the PDF must not clear the "changed after
+// the last PDF" warnings.
+if (can_manage_saber_inscriptions()) saber_save_setting($pdo, "fundraiser_{$campaign}_inscriptions_printed_at", 'Saber inscriptions last PDF', date('Y-m-d H:i:s'));
 $pdf->Output('D', 'Saber-Inscriptions-' . ($year ?: $campaign) . ($layout === 'slips' ? '-Slips' : '') . '-' . date('Y-m-d') . '.pdf');

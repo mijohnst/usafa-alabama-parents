@@ -47,6 +47,7 @@ $post_action = trim($_POST['action'] ?? 'save');
 // inscription. Each is a plain form POST that redirects back, so every
 // submit renders a fresh CSRF token.
 $can_edit_inscriptions = can_manage_saber_inscriptions();
+$can_view_inscriptions = can_view_saber_inscriptions(); // rest of the board: read-only
 $inscriptions_open_key = "fundraiser_{$campaign}_inscriptions_open";
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $can_edit_inscriptions && $campaign !== '' && $post_action === 'inscriptions_toggle') {
@@ -344,7 +345,7 @@ $inscriptions_open  = false; // the officer's Open/Closed switch
 $inscriptions_deadline = '';
 $inscriptions_printed_at = '';
 $inscriptions_reminded = '';
-if ($can_edit_inscriptions && $campaign !== '') {
+if ($can_view_inscriptions && $campaign !== '') {
     $inscription_roster = saber_inscription_roster($pdo, $campaign, $year);
     $ostmt = $pdo->prepare('SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN (?, ?, ?, ?)');
     $ostmt->execute([$inscriptions_open_key, $inscriptions_deadline_key, $inscriptions_printed_key, $inscriptions_reminded_key]);
@@ -527,7 +528,7 @@ echo show_flash();
   <?php endif; ?>
 </div>
 
-<?php if ($can_edit_inscriptions): ?>
+<?php if ($can_view_inscriptions): ?>
 <div class="card" style="max-width:900px" id="inscriptions">
   <h2 style="margin-bottom:.25rem">🗡️ Saber Inscriptions</h2>
   <?php if ($inscription_roster === null): ?>
@@ -559,6 +560,9 @@ echo show_flash();
       <br><strong>Awarded</strong> = this cadet is actually getting a saber (paid members first, then the lottery). Once anyone is marked Awarded, the PDFs list only awarded cadets.
       <br><strong>Opted out</strong> = the family said their cadet doesn't need a saber. They're skipped by reminders and left off the PDFs (listed separately at the bottom of the list PDF).
     </p>
+    <?php if (!$can_edit_inscriptions): ?>
+      <div class="alert" style="background:#eef3fb;border:1px solid #c9d6ea;color:#002554;font-size:.85rem">View only — the Treasurer or Admin makes changes here.</div>
+    <?php endif; ?>
     <?php if (!$has_opt_out): ?>
       <div class="alert alert-error">The opt-out choice needs <code>migrate_saber_opt_out.sql</code> run in phpMyAdmin. Until then, families only see the inscription box.</div>
     <?php endif; ?>
@@ -576,18 +580,23 @@ echo show_flash();
         <?php if ($opted_out_count): ?>&middot; <strong><?= $opted_out_count ?></strong> opted out<?php endif; ?>
         <?php if ($awarded_count): ?>&middot; <strong><?= $awarded_with_text ?></strong> of <?= $awarded_count ?> awarded submitted<?php endif; ?>
       </span>
+      <?php if ($can_edit_inscriptions): ?>
       <form method="POST" style="margin:0">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="inscriptions_toggle">
         <input type="hidden" name="open" value="<?= $inscriptions_open ? '0' : '1' ?>">
         <button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('<?= $inscriptions_open ? 'Close inscriptions? Families will no longer be able to change theirs.' : 'Open inscriptions so families can submit and edit them?' ?>')"><?= $inscriptions_open ? 'Close Inscriptions' : 'Open Inscriptions' ?></button>
       </form>
+      <?php endif; ?>
       <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('<?= h($public_url) ?>').then(()=>{this.textContent='Link Copied ✓'})">Copy Link for Families</button>
       <a class="btn btn-primary btn-sm" href="saber-inscriptions-pdf.php?campaign=<?= urlencode($campaign) ?>">Download PDF (List)</a>
       <a class="btn btn-secondary btn-sm" href="saber-inscriptions-pdf.php?campaign=<?= urlencode($campaign) ?>&amp;layout=slips">PDF (One Page per Cadet)</a>
     </div>
 
     <div style="display:flex;gap:1.25rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:1.25rem;font-size:.85rem">
+      <?php if (!$can_edit_inscriptions): ?>
+      <span>Deadline: <strong><?= $inscriptions_deadline !== '' ? h(date('M j, Y', strtotime($inscriptions_deadline))) : 'none set' ?></strong></span>
+      <?php else: ?>
       <form method="POST" style="display:flex;gap:.4rem;align-items:flex-end;margin:0">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="inscriptions_deadline">
@@ -604,6 +613,7 @@ echo show_flash();
           Remind <?= (int)$remind_count ?> <?= $awarded_count ? 'Awarded ' : '' ?><?= $remind_count === 1 ? 'Family' : 'Families' ?> Without One
         </button>
       </form>
+      <?php endif; ?>
       <span style="color:#9aa5b4">
         <?php if ($reminded_at !== ''): ?>Last reminder: <?= h(date('M j, g:i a', strtotime($reminded_at))) ?> (<?= (int)$reminded_n ?> families).<?php endif; ?>
         <?php if ($inscriptions_printed_at !== ''): ?> Last PDF: <?= h(date('M j, g:i a', strtotime($inscriptions_printed_at))) ?>.<?php endif; ?>
@@ -631,6 +641,9 @@ echo show_flash();
           </td>
           <?php if ($has_awards): ?>
           <td>
+            <?php if (!$can_edit_inscriptions): ?>
+              <?= $r_awarded ? '<strong style="color:#003594">✓ Awarded</strong>' : '<span style="color:#9aa5b4">—</span>' ?>
+            <?php else: ?>
             <form method="POST" style="margin:0">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="inscription_award">
@@ -638,9 +651,20 @@ echo show_flash();
               <input type="hidden" name="awarded" value="<?= $r_awarded ? '0' : '1' ?>">
               <button type="submit" class="btn btn-sm <?= $r_awarded ? 'btn-primary' : 'btn-secondary' ?>" title="<?= $r_awarded ? 'Click to remove from the saber list' : 'Click to mark as receiving a saber' ?>"><?= $r_awarded ? '✓ Awarded' : 'Award' ?></button>
             </form>
+            <?php endif; ?>
           </td>
           <?php endif; ?>
           <td>
+            <?php if (!$can_edit_inscriptions): ?>
+              <?php if ($r_text !== ''): ?>
+                <strong><?= h(saber_engraving($r_text, $year, $r['year_position'] ?? 'after')) ?></strong>
+              <?php elseif (!$r_opted_out): ?>
+                <span style="color:#9aa5b4">Not submitted</span>
+              <?php endif; ?>
+              <?php if ($r_opted_out && $r_awarded): ?>
+                <div style="font-size:.75rem;color:#A6192E;margin-top:.2rem">⚠ Marked Awarded but the family opted out.</div>
+              <?php endif; ?>
+            <?php else: ?>
             <form method="POST" style="display:flex;gap:.4rem;margin:0">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="inscription_save">
@@ -670,6 +694,7 @@ echo show_flash();
                 <div style="font-size:.75rem;color:#A6192E;margin-top:.2rem">⚠ Marked Awarded but the family opted out. Remove the award so the saber can go to another cadet.</div>
               <?php endif; ?>
             <?php endif; ?>
+            <?php endif; /* can_edit_inscriptions */ ?>
             <?php if ($name_mismatch): ?>
               <div style="font-size:.75rem;color:#A6192E;margin-top:.2rem">⚠ Doesn't contain the last name on file (&ldquo;<?= h((string)$r['cadet_last_name']) ?>&rdquo;) — check spelling.</div>
             <?php endif; ?>

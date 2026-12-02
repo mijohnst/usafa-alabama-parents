@@ -286,9 +286,11 @@ if (can_manage_finances()) {
     // never saw a tile to reach the page even after it started allowing them in.
     if (is_treasurer() || is_super_admin() || is_officer()) {
         $sections['Finance'][] = ['icon'=>'🅿️','label'=>'PayPal Activity','sub'=>'Online dues & donations','href'=>'paypal-dues-orders.php','color'=>'#003594'];
-        if (active_campaign_slug(get_pdo()) !== null) {
-            $sections['Finance'][] = ['icon'=>'🗡️','label'=>'Saber Fund','sub'=>'Fundraiser progress','href'=>'fundraiser.php','color'=>'#A6192E'];
-        }
+    }
+    // Whole board (incl. Secretary) can view the Saber Fund page; only
+    // Treasurer/Admin can change it — see can_view_saber_inscriptions().
+    if (can_view_saber_inscriptions() && active_campaign_slug(get_pdo()) !== null) {
+        $sections['Finance'][] = ['icon'=>'🗡️','label'=>'Saber Fund','sub'=>'Fundraiser progress','href'=>'fundraiser.php','color'=>'#A6192E'];
     }
 }
 
