@@ -22,9 +22,28 @@ function save_spotlight_photo(string $field): ?string {
     return $name;
 }
 
+$sections = [
+    'Homepage Hero'       => ['hero_subtitle','hero_cta_text','hero_cta_url'],
+    'Homepage Stats'      => ['stat_current_cadets','stat_annual_events','stat_years_active'],
+    'Parent of the Month' => ['spotlight_name','spotlight_photo','spotlight_description'],
+    'Membership'          => ['membership_dues','membership_description','open_enrollment'],
+    'President\'s Letter' => ['president_letter','president_name','president_title'],
+    'Social & Links'      => ['facebook_url'],
+    'Footer Resources'    => ['footer_resources'],
+    'Email Signatures'    => ['signature_president','signature_vp','signature_secretary','signature_treasurer'],
+];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
-    $rows = $pdo->query('SELECT setting_key, setting_type, setting_value FROM site_settings')->fetchAll();
+    // ONLY the keys this form shows. site_settings also holds values owned by
+    // other pages (fundraiser_* cadet count / offline total / class year,
+    // inscriptions open/deadline, gallery & parent-letters toggles, ...).
+    // Looping over every row used to blank all of those on each save here —
+    // that's how the Saber Fund goal dropped to $0 (fixed 2026-12-07).
+    $form_keys = array_merge(...array_values($sections));
+    $stmt = $pdo->prepare('SELECT setting_key, setting_type, setting_value FROM site_settings WHERE setting_key IN (' . implode(',', array_fill(0, count($form_keys), '?')) . ')');
+    $stmt->execute($form_keys);
+    $rows = $stmt->fetchAll();
     foreach ($rows as $row) {
         $key = $row['setting_key'];
         if ($key === 'spotlight_photo') {
@@ -61,17 +80,6 @@ foreach ($rows as $r) {
     $labels[$r['setting_key']]   = $r['setting_label'];
     $types[$r['setting_key']]    = $r['setting_type'];
 }
-
-$sections = [
-    'Homepage Hero'       => ['hero_subtitle','hero_cta_text','hero_cta_url'],
-    'Homepage Stats'      => ['stat_current_cadets','stat_annual_events','stat_years_active'],
-    'Parent of the Month' => ['spotlight_name','spotlight_photo','spotlight_description'],
-    'Membership'          => ['membership_dues','membership_description','open_enrollment'],
-    'President\'s Letter' => ['president_letter','president_name','president_title'],
-    'Social & Links'      => ['facebook_url'],
-    'Footer Resources'    => ['footer_resources'],
-    'Email Signatures'    => ['signature_president','signature_vp','signature_secretary','signature_treasurer'],
-];
 
 admin_header('Site Settings');
 echo show_flash();
