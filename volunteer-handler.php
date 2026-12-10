@@ -2,6 +2,7 @@
 require_once __DIR__ . '/admin/auth.php';
 require_once __DIR__ . '/admin/form-guard.php';
 require_once __DIR__ . '/admin/mailer.php';
+require_once __DIR__ . '/admin/email-code.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
@@ -26,44 +27,79 @@ $data  = json_decode($input, true);
 if (!$data) { http_response_code(400); echo json_encode(['error'=>'Invalid input']); exit(); }
 
 // Honeypot — bots fill this hidden field, real visitors never see it.
-// Pretend success so bots don't learn to avoid the field.
+// Pretend a code was sent so bots don't learn to avoid the field. Nothing is
+// saved or emailed.
 if (honeypot_tripped($data)) {
-    echo json_encode(['success' => true, 'message' => "Thank you! We'll be in touch soon."]);
+    echo json_encode(['success' => true, 'challengeId' => bin2hex(random_bytes(24)), 'codeLength' => EMAIL_CODE_LENGTH]);
     exit;
 }
 
-if (rate_limited(get_pdo(), 'volunteer_form')) {
-    http_response_code(429);
-    echo json_encode(['success' => false, 'error' => 'Too many submissions from your network. Please try again later or email us directly at info@alabamafalcons.org.']);
-    exit;
-}
+$pdo = get_pdo();
 
-function s(array $d, string $k): string { return trim($d[$k] ?? ''); }
+function s(array $d, string $k, int $max = 255): string { return mb_substr(trim((string)($d[$k] ?? '')), 0, $max); }
 function sanitize_hdr(string $v): string { return str_replace(["\r","\n"], '', $v); }
 
-$name         = s($data, 'name');
-$email        = s($data, 'email');
-$phone        = s($data, 'phone');
-$areas_raw    = $data['areas'] ?? null;
-$areas        = is_array($areas_raw)
-    ? implode(', ', array_filter(array_map(fn($v) => is_string($v) ? trim($v) : '', $areas_raw)))
-    : s($data, 'areas');
-$availability = s($data, 'availability');
-$cadet_info   = s($data, 'cadetInfo');
-$comments     = s($data, 'comments');
+// Two steps, like the other public forms (see admin/email-code.php):
+//   1. The form POSTs its fields. We check them and email a code to the
+//      address typed. Nothing is saved and no one else is emailed yet.
+//   2. The page POSTs { action: 'verify', challengeId, code }. Only then is
+//      the submission saved and the officers notified.
+// The submission is held in the code's binding (server-side session), so
+// step 2 can't swap in different details. Bots that fill the form with
+// scraped addresses never see the code, so nothing reaches the General
+// Interest list. Added 2026-12-10 after ~90 bot entries.
+if (($data['action'] ?? '') === 'verify') {
+    $binding = email_code_handle_verify($pdo, 'volunteer_interest', $data, 'info@alabamafalcons.org');
+    $sub = $binding['submission'] ?? null;
+    if (!is_array($sub)) {
+        echo json_encode(['success' => false, 'error' => 'That code has expired. Please submit the form again.']);
+        exit;
+    }
+} else {
+    if (rate_limited($pdo, 'volunteer_form')) {
+        http_response_code(429);
+        echo json_encode(['success' => false, 'error' => 'Too many submissions from your network. Please try again later or email us directly at info@alabamafalcons.org.']);
+        exit;
+    }
 
-if (!$name || !$email) { http_response_code(400); echo json_encode(['error'=>'Name and email are required.']); exit(); }
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { http_response_code(400); echo json_encode(['error'=>'Invalid email address.']); exit(); }
+    $areas_raw = $data['areas'] ?? null;
+    $sub = [
+        'name'         => s($data, 'name', 150),
+        'email'        => s($data, 'email', 254),
+        'phone'        => s($data, 'phone', 50),
+        'areas'        => is_array($areas_raw)
+            ? mb_substr(implode(', ', array_filter(array_map(fn($v) => is_string($v) ? trim($v) : '', $areas_raw))), 0, 255)
+            : s($data, 'areas'),
+        'availability' => s($data, 'availability'),
+        'cadet_info'   => s($data, 'cadetInfo'),
+        'comments'     => s($data, 'comments', 2000),
+    ];
+
+    if (!$sub['name'] || !$sub['email']) { http_response_code(400); echo json_encode(['error'=>'Name and email are required.']); exit(); }
+    if (!filter_var($sub['email'], FILTER_VALIDATE_EMAIL)) { http_response_code(400); echo json_encode(['error'=>'Invalid email address.']); exit(); }
+
+    // Always exits: responds with the challenge id (or a send error).
+    email_code_respond_issued($pdo, 'volunteer_interest',
+        ['email' => strtolower($sub['email']), 'submission' => $sub],
+        $sub['email'], 'finish submitting your volunteer interest form', 'info@alabamafalcons.org');
+}
+
+$name         = $sub['name'];
+$email        = $sub['email'];
+$phone        = $sub['phone'];
+$areas        = $sub['areas'];
+$availability = $sub['availability'];
+$cadet_info   = $sub['cadet_info'];
+$comments     = $sub['comments'];
 
 // Save to DB
 try {
-    $pdo = get_pdo();
     $pdo->prepare('INSERT INTO volunteers (name,email,phone,areas,availability,cadet_info,comments) VALUES (?,?,?,?,?,?,?)')
         ->execute([$name,$email,$phone,$areas,$availability,$cadet_info,$comments]);
 } catch (Exception $e) {
     error_log('volunteer-handler DB error: '.$e->getMessage());
     http_response_code(500);
-    echo json_encode(['success'=>false,'message'=>'A server error occurred. Please try again or email us directly.']);
+    echo json_encode(['success'=>false,'error'=>'A server error occurred. Please try again or email us directly at info@alabamafalcons.org.']);
     exit;
 }
 

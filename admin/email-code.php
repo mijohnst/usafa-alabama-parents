@@ -20,9 +20,10 @@
  * code checks out, so it can't be used to learn who's on file.
  *
  * Used by update-lookup.php, dues-pay-lookup.php, job-drop-lookup.php,
- * parent-letters-lookup.php, event-signup.php, saber-inscription.php and
- * volunteer-opportunity-claim.php through the request-level helpers at the
- * bottom; the page side is email-code.js. Ported from bamablackknights.org.
+ * parent-letters-lookup.php, event-signup.php, saber-inscription.php,
+ * volunteer-opportunity-claim.php and volunteer-handler.php (the homepage
+ * general-interest form, whose binding carries the whole submission) through
+ * the request-level helpers at the bottom; the page side is email-code.js. Ported from bamablackknights.org.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 

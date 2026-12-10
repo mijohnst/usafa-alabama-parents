@@ -269,7 +269,7 @@
     @media(max-width:560px){.footer-grid{grid-template-columns:1fr;}}
   </style>
   <script src="shared-nav.js" defer></script>
-  <script src="email-code.js?v=1"></script>
+  <script src="email-code.js?v=2"></script>
 </head>
 <body>
 
@@ -614,7 +614,8 @@
         </div>
       </div>
       <div class="contact-form">
-        <form id="volunteer-form">
+        <form id="volunteer-form" novalidate>
+          <div id="volunteer-fields">
           <div style="position:absolute;left:-9999px;top:-9999px" aria-hidden="true">
             <label for="vol-website">Leave this field empty</label>
             <input type="text" id="vol-website" name="website" tabindex="-1" autocomplete="off">
@@ -642,7 +643,9 @@
           </div>
           <div class="form-group"><label for="vol-avail">Availability</label><input type="text" id="vol-avail" name="availability" placeholder="e.g. Weekends, occasional weeknights" /></div>
           <div class="form-group"><label for="vol-comments">Additional Comments</label><textarea id="vol-comments" name="comments" placeholder="Tell us a bit about yourself or how you'd like to help…"></textarea></div>
-          <button type="submit" class="btn btn-dark" style="width:100%;">Submit Volunteer Interest</button>
+          <p style="font-size:.85rem;color:var(--gray, #5a6a7a);margin:0 0 .75rem">We'll email you a short code to confirm your address before your form is sent.</p>
+          <button type="button" id="volunteer-submit" class="btn btn-dark" style="width:100%;">Submit Volunteer Interest</button>
+          </div>
           <div id="volunteer-status"></div>
         </form>
       </div>
@@ -702,40 +705,42 @@
 // ── Volunteer form ────────────────────────────────────────────────────────
 var volForm   = document.getElementById('volunteer-form');
 var volStatus = document.getElementById('volunteer-status');
+// Submitting emails a code to the address typed; the form is saved (and the
+// officers notified) only once that code checks out — stops bots that stuff
+// the form with scraped addresses (see volunteer-handler.php, email-code.js).
 if (volForm) {
-  volForm.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    var btn = volForm.querySelector('button[type="submit"]');
-    btn.textContent = 'Submitting…'; btn.disabled = true;
-    volStatus.className = ''; volStatus.style.display = 'none';
-    var areas = Array.from(volForm.querySelectorAll('input[name="areas"]:checked')).map(function(c){ return c.value; });
-    try {
-      var payload = {
-        name:         document.getElementById('vol-name').value.trim(),
-        email:        document.getElementById('vol-email').value.trim(),
-        phone:        document.getElementById('vol-phone').value.trim(),
-        cadetInfo:    document.getElementById('vol-cadet').value.trim(),
-        areas:        areas,
-        availability: document.getElementById('vol-avail').value.trim(),
-        comments:     document.getElementById('vol-comments').value.trim(),
-        website:      document.getElementById('vol-website').value.trim()
+  volForm.addEventListener('submit', function(e) { e.preventDefault(); });
+  EmailCode.attach({
+    endpoint:  'volunteer-handler.php',
+    button:    document.getElementById('volunteer-submit'),
+    fields:    document.getElementById('volunteer-fields'),
+    status:    volStatus,
+    contact:   'info@alabamafalcons.org',
+    introText: "We've sent a",
+    collect: function() {
+      var name  = document.getElementById('vol-name').value.trim();
+      var email = document.getElementById('vol-email').value.trim();
+      if (!name || !email) return { error: 'Please enter your name and email address.' };
+      if (!document.getElementById('vol-email').checkValidity()) return { error: 'Please enter a valid email address.' };
+      return {
+        email: email,
+        payload: {
+          name:         name,
+          email:        email,
+          phone:        document.getElementById('vol-phone').value.trim(),
+          cadetInfo:    document.getElementById('vol-cadet').value.trim(),
+          areas:        Array.from(volForm.querySelectorAll('input[name="areas"]:checked')).map(function(c){ return c.value; }),
+          availability: document.getElementById('vol-avail').value.trim(),
+          comments:     document.getElementById('vol-comments').value.trim(),
+          website:      document.getElementById('vol-website').value.trim()
+        }
       };
-      var resp = await fetch('volunteer-handler.php', {
-        method: 'POST',
-        headers: {'Content-Type':'application/json'},
-        body: JSON.stringify(payload)
-      });
-      var data = await resp.json();
-      if (resp.ok && data.success) {
-        volStatus.textContent = data.message || 'Thank you! We\'ll be in touch soon.';
-        volStatus.className = 'success'; volStatus.style.display = 'block';
-        volForm.reset();
-      } else { throw new Error(data.error || 'Submission failed'); }
-    } catch(err) {
-      volStatus.textContent = err.message || 'Something went wrong. Please email info@alabamafalcons.org';
-      volStatus.className = 'error'; volStatus.style.display = 'block';
-    } finally {
-      btn.textContent = 'Submit Volunteer Interest'; btn.disabled = false;
+    },
+    onVerified: function(data) {
+      volForm.innerHTML = '';
+      volForm.appendChild(volStatus);
+      volStatus.textContent = data.message || 'Thank you! We\'ll be in touch soon.';
+      volStatus.className = 'success'; volStatus.style.display = 'block';
     }
   });
 }

@@ -17,6 +17,8 @@
  *   collect:    function () -> { payload, email } or { error: 'message' },
  *   onVerified: function (result) — the verified lookup response,
  *   contact:    email address to suggest when something goes wrong,
+ *   introText:  optional opening of the "code sent" message, replacing
+ *               "If that information matches a record on file, we've sent a"
  *   showStatus: optional function (text, kind) replacing the default status
  *               box handling; kind is '', 'error' or 'success'
  * });
@@ -58,7 +60,7 @@
     var intro = el('p', { style: 'color:var(--gray, #5a6a7a);font-size:0.95rem;margin-bottom:1.25rem' });
     var sentTo = el('strong');
     var lengthText = el('span');
-    intro.append("If that information matches a record on file, we've sent a ", lengthText, '-character code (letters and numbers) to ', sentTo,
+    intro.append((opts.introText || "If that information matches a record on file, we've sent a") + ' ', lengthText, '-character code (letters and numbers) to ', sentTo,
       ". It expires in 10 minutes. Don't see it? Check your spam or junk folder.");
     var group = el('div', { 'class': 'form-group', style: 'max-width:14rem' });
     var inputId = 'emailCode-' + Math.random().toString(36).slice(2);
