@@ -440,12 +440,17 @@ function complete_login(array $user): void {
     $_SESSION['auth_version']  = hash('sha256', (string)$user['password_hash']);
 }
 
-// Check if the users table exists and has at least one user
+// True only when the users table is readable AND has zero rows — that is
+// what unlocks login.php's "create the first admin" form, so it must fail
+// CLOSED: a query error (table locked/crashed, a botched migration, a DB
+// permission change) used to return true and hand that form, and with it a
+// brand-new admin account, to any anonymous visitor.
 function users_table_empty(PDO $pdo): bool {
     try {
         return (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
     } catch (Exception $e) {
-        return true;
+        error_log('users_table_empty: users query failed, bootstrap disabled — ' . $e->getMessage());
+        return false;
     }
 }
 
